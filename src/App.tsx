@@ -55,6 +55,7 @@ export function App() {
   const [entries, setEntries] = useState<Credential[]>([]);
   const keyRef = useRef<CryptoKey | null>(null);
   const saltRef = useRef<Uint8Array | null>(null);
+  const masterPasswordRef = useRef<string | null>(null);
   const kdfParamsRef = useRef<{ memory: number; iterations: number; parallelism: number }>({
     memory: ARGON2_DEFAULTS.memory,
     iterations: ARGON2_DEFAULTS.iterations,
@@ -109,6 +110,7 @@ export function App() {
   // Lock vault & wipe sensitive data from memory
   const lockVault = useCallback(() => {
     keyRef.current = null;
+    masterPasswordRef.current = null;
     if (saltRef.current) {
       zeroBytes(saltRef.current);
       saltRef.current = null;
@@ -216,6 +218,7 @@ export function App() {
     await saveVaultEnvelope(envelope);
     keyRef.current = key;
     saltRef.current = salt;
+    masterPasswordRef.current = password;
     kdfParamsRef.current = params;
     latestEnvelopeRef.current = envelope;
     setEntries([]);
@@ -234,6 +237,7 @@ export function App() {
     const { payload, key, salt } = await decryptVaultWithPassword(env, password);
     keyRef.current = key;
     saltRef.current = salt;
+    masterPasswordRef.current = password;
     kdfParamsRef.current = {
       memory: env.kdf.memory,
       iterations: env.kdf.iterations,
@@ -251,6 +255,7 @@ export function App() {
     await saveVaultEnvelope(envelope);
     keyRef.current = key;
     saltRef.current = salt;
+    masterPasswordRef.current = password;
     kdfParamsRef.current = {
       memory: envelope.kdf.memory,
       iterations: envelope.kdf.iterations,
@@ -346,13 +351,28 @@ export function App() {
         setMergeSummary(summary);
       };
 
-      // Try decrypting with current active key first if salt matches
+      // Try decrypting with current active key first (instant when salts match)
       try {
         const payload = await decryptVaultWithKey(remoteEnvelope, keyRef.current);
         await runMerge(payload.entries);
         return;
       } catch {
-        // Different salt or different master password — ask user for the password
+        // Salt or password differs
+      }
+
+      // If both devices share the same master password but were created with
+      // different random Argon2id salts, decrypt silently using the in-memory password
+      if (masterPasswordRef.current) {
+        try {
+          const { payload } = await decryptVaultWithPassword(
+            remoteEnvelope,
+            masterPasswordRef.current
+          );
+          await runMerge(payload.entries);
+          return;
+        } catch {
+          // Genuinely different master password — prompt the user below
+        }
       }
 
       await new Promise<void>((resolve, reject) => {
@@ -406,6 +426,7 @@ export function App() {
     if (saltRef.current) zeroBytes(saltRef.current);
     keyRef.current = newKey;
     saltRef.current = newSalt;
+    masterPasswordRef.current = newPassword;
     kdfParamsRef.current = params;
     latestEnvelopeRef.current = envelope;
   };
