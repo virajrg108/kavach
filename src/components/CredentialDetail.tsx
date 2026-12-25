@@ -49,10 +49,16 @@ export const CredentialDetail: React.FC<CredentialDetailProps> = ({
     credential.url && /^https?:\/\//i.test(credential.url) ? credential.url : null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-xs p-0 sm:p-4">
-      <div className="w-full sm:max-w-lg max-h-[90vh] flex flex-col rounded-t-2xl sm:rounded-2xl border border-slate-800 bg-slate-900 shadow-2xl overflow-hidden">
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 backdrop-blur-xs p-3 sm:p-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="w-full sm:max-w-lg max-h-[calc(100dvh-2rem)] sm:max-h-[88dvh] flex flex-col rounded-2xl border border-slate-700/80 bg-slate-900 shadow-2xl overflow-hidden"
+      >
         {/* Header */}
-        <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-800">
+        <div className="shrink-0 flex items-start justify-between gap-3 px-4 py-3.5 border-b border-slate-800 bg-slate-900">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold text-white truncate">{credential.site}</h2>
             {safeUrl ? (
@@ -72,14 +78,15 @@ export const CredentialDetail: React.FC<CredentialDetailProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer shrink-0"
+            aria-label="Close credential details"
+            className="shrink-0 p-2 rounded-xl bg-slate-800/90 text-slate-200 hover:text-white hover:bg-slate-700 transition-colors cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
         {/* Content */}
-        <div className="overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Username */}
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
@@ -259,7 +266,7 @@ export const CredentialDetail: React.FC<CredentialDetailProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="flex items-center justify-between gap-2 px-5 py-3.5 border-t border-slate-800 bg-slate-900">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-t border-slate-800 bg-slate-900">
           {confirmDelete ? (
             <div className="flex items-center gap-2">
               <span className="text-xs text-rose-300">Move to tombstone?</span>
