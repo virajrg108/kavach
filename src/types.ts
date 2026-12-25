@@ -52,12 +52,19 @@ export interface MergeSummary {
   sourceLabel: string;
 }
 
+export interface TurnConfig {
+  url: string; // e.g. turn:openrelay.metered.ca:80 or turns:relay.example.com:5349
+  username?: string;
+  credential?: string;
+}
+
 export interface AppSettings {
   autoLockMinutes: number; // default 3
   relays: string[];
   lastBackupAt: number | null;
   backupReminderDays: number; // default 14
   lastSyncAt: number | null;
+  turn?: TurnConfig | null;
 }
 
 export const DEFAULT_RELAYS: string[] = [

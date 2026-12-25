@@ -11,14 +11,30 @@ import {
   zeroBytes,
 } from './crypto';
 import { NostrSignalingClient } from './nostr';
-import type { PairingData, SyncStep, VaultEnvelope } from '../types';
+import type { PairingData, SyncStep, TurnConfig, VaultEnvelope } from '../types';
 
 const CHUNK_SIZE = 16 * 1024; // 16 KB frames
 const PAIRING_TTL_MS = 2 * 60 * 1000; // 2 minutes strict expiration
 
-const RTC_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: 'stun:stun.l.google.com:19302' }],
-};
+const DEFAULT_STUN_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
+
+function buildRtcConfig(turn?: TurnConfig | null): RTCConfiguration {
+  const iceServers: RTCIceServer[] = [...DEFAULT_STUN_SERVERS];
+  if (turn && turn.url.trim()) {
+    const server: RTCIceServer = { urls: turn.url.trim() };
+    if (turn.username?.trim()) server.username = turn.username.trim();
+    if (turn.credential?.trim()) server.credential = turn.credential.trim();
+    iceServers.push(server);
+  }
+  return {
+    iceServers,
+    iceCandidatePoolSize: 2,
+  };
+}
 
 type SignalingPayload =
   | { type: 'join' }
@@ -88,6 +104,7 @@ export class P2PSyncSession {
   private pc: RTCPeerConnection | null = null;
   private dc: RTCDataChannel | null = null;
   private localEnvelope: VaultEnvelope;
+  private turn?: TurnConfig | null;
   private callbacks: SyncCallbacks;
   private timer: number | null = null;
   private expiresAt: number;
@@ -95,6 +112,7 @@ export class P2PSyncSession {
   private pendingIce: RTCIceCandidateInit[] = [];
   private remoteDescSet = false;
   private offerSent = false;
+  private iceRestarted = false;
 
   // Transfer tracking
   private expectedMeta: { totalChunks: number; totalBytes: number; sha256: string } | null = null;
@@ -109,13 +127,15 @@ export class P2PSyncSession {
     pairing: PairingData,
     rawSessionKey: Uint8Array,
     localEnvelope: VaultEnvelope,
-    callbacks: SyncCallbacks
+    callbacks: SyncCallbacks,
+    turn?: TurnConfig | null
   ) {
     this.role = role;
     this.pairing = pairing;
     this.rawSessionKey = rawSessionKey;
     this.localEnvelope = localEnvelope;
     this.callbacks = callbacks;
+    this.turn = turn;
     this.expiresAt = Date.now() + PAIRING_TTL_MS;
   }
 
@@ -189,18 +209,33 @@ export class P2PSyncSession {
   private ensurePeerConnection(): RTCPeerConnection {
     if (this.pc) return this.pc;
 
-    const pc = new RTCPeerConnection(RTC_CONFIG);
+    const pc = new RTCPeerConnection(buildRtcConfig(this.turn));
     this.pc = pc;
 
     pc.onicecandidate = (e) => {
-      if (e.candidate && !this.closed) {
+      if (e.candidate && e.candidate.candidate && !this.closed) {
         void this.sendSignal({ type: 'ice', candidate: e.candidate.toJSON() });
       }
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' && !this.closed) {
-        this.fail('WebRTC peer connection failed. Try file export/import or check firewall.');
+      if (this.closed) return;
+      if (pc.connectionState === 'failed') {
+        if (this.role === 'host' && !this.iceRestarted && this.signaling) {
+          this.iceRestarted = true;
+          this.callbacks.onStep('handshaking', 'Direct route blocked. Retrying ICE handshake...');
+          void (async () => {
+            try {
+              const offer = await pc.createOffer({ iceRestart: true });
+              await pc.setLocalDescription(offer);
+              await this.sendSignal({ type: 'offer', sdp: offer });
+            } catch {
+              this.failPeerConnection();
+            }
+          })();
+          return;
+        }
+        this.failPeerConnection();
       }
     };
 
@@ -211,6 +246,15 @@ export class P2PSyncSession {
     }
 
     return pc;
+  }
+
+  private failPeerConnection() {
+    const turnHint = this.turn?.url
+      ? 'Your TURN server may be unreachable or credentials invalid.'
+      : 'This usually happens across mobile data (CGNAT), symmetric NAT, or Wi-Fi AP isolation without a TURN server.';
+    this.fail(
+      `WebRTC peer connection failed. ${turnHint} Put both devices on the same Wi-Fi/hotspot, configure a TURN server in Settings, or use the File Export / Import tab.`
+    );
   }
 
   private setupDataChannel(dc: RTCDataChannel) {

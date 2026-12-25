@@ -18,6 +18,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [autoLockMinutes, setAutoLockMinutes] = useState(settings.autoLockMinutes);
   const [backupReminderDays, setBackupReminderDays] = useState(settings.backupReminderDays);
   const [relaysText, setRelaysText] = useState(settings.relays.join('\n'));
+  const [turnUrl, setTurnUrl] = useState(settings.turn?.url ?? '');
+  const [turnUsername, setTurnUsername] = useState(settings.turn?.username ?? '');
+  const [turnCredential, setTurnCredential] = useState(settings.turn?.credential ?? '');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [savingSettings, setSavingSettings] = useState(false);
@@ -37,6 +40,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
       return;
     }
 
+    const trimmedTurnUrl = turnUrl.trim();
+    if (trimmedTurnUrl && !/^turns?:/i.test(trimmedTurnUrl)) {
+      setMsg({ kind: 'err', text: 'TURN URL must start with turn: or turns:' });
+      return;
+    }
+
     setSavingSettings(true);
     try {
       await onUpdateSettings({
@@ -44,6 +53,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         autoLockMinutes: Math.max(1, Math.min(60, Number(autoLockMinutes) || 3)),
         backupReminderDays: Math.max(0, Math.min(365, Number(backupReminderDays) || 14)),
         relays: parsedRelays,
+        turn: trimmedTurnUrl
+          ? {
+              url: trimmedTurnUrl,
+              username: turnUsername.trim() || undefined,
+              credential: turnCredential.trim() || undefined,
+            }
+          : null,
       });
       setMsg({ kind: 'ok', text: 'Settings saved locally in IndexedDB.' });
     } catch (err) {
@@ -178,6 +194,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <p className="text-[10px] text-slate-500 mt-1">
                 Strict CSP allowlists the default Nostr relays in <code className="text-slate-400">index.html</code>. If adding a self-hosted relay, include its origin in the CSP <code className="text-slate-400">connect-src</code> directive.
               </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-3.5 space-y-2.5">
+              <div>
+                <p className="text-xs font-medium text-slate-300">
+                  Optional TURN Server (for mobile data / strict NAT)
+                </p>
+                <p className="text-[10px] text-slate-500 mt-0.5">
+                  Traffic stays DTLS + AES-256-GCM encrypted end-to-end; the TURN server only relays ciphertext.
+                </p>
+              </div>
+              <input
+                type="text"
+                value={turnUrl}
+                onChange={(e) => setTurnUrl(e.target.value)}
+                placeholder="turn:relay.example.com:3478 (optional)"
+                className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+              />
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  type="text"
+                  value={turnUsername}
+                  onChange={(e) => setTurnUsername(e.target.value)}
+                  placeholder="Username"
+                  autoComplete="off"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+                <input
+                  type="password"
+                  value={turnCredential}
+                  onChange={(e) => setTurnCredential(e.target.value)}
+                  placeholder="Credential"
+                  autoComplete="off"
+                  className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-emerald-500 focus:outline-none"
+                />
+              </div>
             </div>
 
             <button

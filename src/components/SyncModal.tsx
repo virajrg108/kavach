@@ -18,10 +18,11 @@ import { canShareFiles, downloadVaultFile, parseVaultFile, shareVaultFile } from
 import { base64ToBytes } from '../lib/crypto';
 import { createPairingData, P2PSyncSession, parsePairingCode } from '../lib/sync';
 import { QrScanner } from './QrScanner';
-import type { PairingData, SyncStep, VaultEnvelope } from '../types';
+import type { PairingData, SyncStep, TurnConfig, VaultEnvelope } from '../types';
 
 interface SyncModalProps {
   relays: string[];
+  turn?: TurnConfig | null;
   getCurrentEnvelope: () => Promise<VaultEnvelope>;
   onRemoteVault: (envelope: VaultEnvelope, sourceLabel: string) => Promise<void>;
   onBackupDone: () => void;
@@ -47,6 +48,7 @@ function stepIndex(step: SyncStep): number {
 
 export const SyncModal: React.FC<SyncModalProps> = ({
   relays,
+  turn,
   getCurrentEnvelope,
   onRemoteVault,
   onBackupDone,
@@ -115,7 +117,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
           setDetail(msg);
         },
         onCountdown: (secs) => setCountdown(secs),
-      });
+      }, turn);
       sessionRef.current = session;
       await session.start();
     } catch (err) {
@@ -159,7 +161,7 @@ export const SyncModal: React.FC<SyncModalProps> = ({
         onError: (msg) => {
           setDetail(msg);
         },
-      });
+      }, turn);
       sessionRef.current = session;
       await session.start();
     } catch (err) {

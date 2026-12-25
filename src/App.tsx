@@ -483,6 +483,7 @@ export function App() {
       {syncOpen && (
         <SyncModal
           relays={settings.relays}
+          turn={settings.turn}
           getCurrentEnvelope={getCurrentEnvelope}
           onRemoteVault={handleRemoteVault}
           onBackupDone={() => void handleBackupDone()}
